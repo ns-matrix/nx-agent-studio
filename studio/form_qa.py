@@ -1,5 +1,7 @@
 """Local synthetic QA only. No external navigation or submission."""
 from urllib.parse import quote
+import logging
+log = logging.getLogger('NX.browser')
 HTML = """<form id="f"><label>Name <input id="name" required></label>
 <label>Category <select id="category" required><option value="">Choose</option><option value="test">Test</option></select></label>
 <button type="submit">Submit test</button></form><p id="receipt"></p>
@@ -9,18 +11,24 @@ URL='data:text/html;charset=utf-8,'+quote(HTML)
 def playwright_qa():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
+        log.info('Launching Chromium (isolated local QA)')
         browser=p.chromium.launch()
         try:
             page=browser.new_context(offline=True).new_page()
+            log.info('Opening local fixture, not external Google Form')
             page.goto(URL)
+            log.info('Filling test name')
             page.locator('#name').fill('Local QA')
+            log.info('Selecting test category')
             page.locator('#category').select_option('test')
             if not page.locator('#f').evaluate('(f)=>f.checkValidity()'):
                 raise RuntimeError('Invalid test fields')
+            log.info('Validation passed; submitting local fixture')
             page.get_by_role('button',name='Submit test').click()
             page.locator('#receipt').wait_for(state='visible')
             if page.locator('#receipt').inner_text()!='LOCAL-QA-RECEIVED' or page.locator('#f').is_visible():
                 raise RuntimeError('Receipt not verified')
+            log.info('Receipt verified; local QA complete')
             return {'engine':'playwright','verified':True,'scope':'local_fixture'}
         finally:
             browser.close()
@@ -31,6 +39,7 @@ def selenium_qa():
     from selenium.webdriver.support.ui import Select, WebDriverWait
     options=webdriver.ChromeOptions()
     options.add_argument('--headless=new')
+    log.info('Launching Selenium local QA')
     driver=webdriver.Chrome(options=options)
     try:
         driver.get(URL)
@@ -51,5 +60,6 @@ def run_form_qa(engine='auto'):
         return playwright_qa()
     try:
         return playwright_qa()
-    except Exception:
+    except Exception as exc:
+        log.warning('Playwright failed (%s); trying Selenium local QA', type(exc).__name__)
         return selenium_qa()
