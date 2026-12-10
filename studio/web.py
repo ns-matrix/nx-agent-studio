@@ -117,3 +117,45 @@ def llm_check():
             return {'connected':response.status==200,'model':client.model}
     except Exception:
         return {'connected':False,'model':client.model}
+
+
+from .core import LLMClient
+from urllib.parse import urlsplit
+
+class ProviderInput(BaseModel):
+    endpoint: str = Field(max_length=2048)
+    model: str = Field(min_length=1,max_length=200)
+    api_key: str | None = Field(default=None,max_length=4096)
+
+def provider_client(payload):
+    url = urlsplit(payload.endpoint)
+    if url.scheme not in ('http','https') or not url.hostname or url.username or url.password or url.query or url.fragment:
+        raise HTTPException(400,'Invalid endpoint URL')
+    if url.scheme == 'http' and url.hostname not in ('localhost','127.0.0.1','::1'):
+        raise HTTPException(400,'Use HTTPS for remote providers')
+    key = payload.api_key
+    if key is None:
+        key = orchestrator.client.api_key if payload.endpoint.rstrip('/') == orchestrator.client.base_url else ''
+    return LLMClient(payload.endpoint,payload.model,key)
+
+@app.get('/api/settings/provider')
+def provider_settings():
+    c=orchestrator.client
+    return {'endpoint':c.base_url,'model':c.model,'has_key':bool(c.api_key)}
+
+@app.post('/api/settings/provider/test')
+def provider_test(payload: ProviderInput):
+    c=provider_client(payload)
+    try:
+        c.timeout=20
+        c.complete('Connection test only.','Reply OK.')
+        return {'connected':True}
+    except Exception:
+        raise HTTPException(400,'Provider test failed. Check endpoint, model and credentials.')
+
+@app.put('/api/settings/provider')
+def provider_save(payload: ProviderInput):
+    if any(r['status'] in ('queued','running') for r in store.runs()):
+        raise HTTPException(409,'Wait for active tasks to finish before changing provider')
+    orchestrator.client=provider_client(payload)
+    return provider_settings()
