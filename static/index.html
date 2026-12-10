@@ -50,7 +50,7 @@ async function groups(){
  const agents=state.agents.filter(a=>a.role===role);
  return '<details data-role="'+esc(role)+'" '+(expanded.has(role)?'open':'')+'><summary>'+esc(role)+' · '+agents.length+'</summary><div class="agentnodes">'+agents.map((a,i)=>{
  const j=jobs.get(a.id),s=j?.status||'idle';
- return '<button class="node '+esc(s)+'" data-node="'+esc(a.id)+'">'<span class="nodeIcon">▣</span><span>#'+String(i+1).padStart(2,'0')+'</span><small>'+esc(a.name)+' · '+esc(s)+'</small></button>';
+ return '<button class="node '+esc(s)+'" data-node="'+esc(a.id)+'"><span class="nodeIcon">▣</span><span>#'+String(i+1).padStart(2,'0')+'</span><small>'+esc(a.name)+' · '+esc(s)+'</small></button>';
  }).join('')+'</div></details>';
  }).join('');
  document.querySelectorAll('[data-role]').forEach(el=>el.ontoggle=()=>el.open?expanded.add(el.dataset.role):expanded.delete(el.dataset.role));
