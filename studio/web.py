@@ -177,9 +177,51 @@ from .browser_skills import exercise_skills
 def browser_qa(agent_id: str):
     if not store.get_agent(agent_id):
         raise HTTPException(404,'Agent not found')
+    check_skills(agent_id, QA_SKILLS)
     def record(event):
         store.record_skill(agent_id,event['skill'],event['status']=='completed',str(event))
     try:
         return {'events':exercise_skills(agent_id,record)}
     except Exception as exc:
         raise HTTPException(400,str(exc)[:500]) from exc
+
+from .skill_permissions import initialize, get_permissions, save_permissions, require_permissions, SKILLS
+from .form_qa import run_form_qa
+from typing import Literal
+initialize(store)
+QA_SKILLS = SKILLS - {'google_forms_inspection'}
+
+class SkillInput(BaseModel):
+    skills: list[str] = Field(max_length=30)
+
+def check_skills(agent_id, skills):
+    if not store.get_agent(agent_id):
+        raise HTTPException(404,'Agent not found')
+    try:
+        require_permissions(store,agent_id,skills)
+    except PermissionError as exc:
+        raise HTTPException(403,str(exc)) from exc
+
+@app.get('/api/agents/{agent_id}/permissions')
+def permissions(agent_id: str):
+    check_skills(agent_id,[])
+    return {'skills':get_permissions(store,agent_id),'available':sorted(SKILLS)}
+
+@app.put('/api/agents/{agent_id}/permissions')
+def permissions_save(agent_id: str,payload: SkillInput):
+    check_skills(agent_id,[])
+    try:
+        return {'skills':save_permissions(store,agent_id,payload.skills)}
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from exc
+
+@app.post('/api/agents/{agent_id}/form-qa')
+def form_qa(agent_id: str,engine: Literal['auto','playwright','selenium']='auto'):
+    check_skills(agent_id,{'local_browser_qa','open_url','type_text','select_option','fill_form','click','verify_action'})
+    try:
+        result=run_form_qa(engine)
+        store.record_skill(agent_id,'fill_form',True,str(result))
+        return result
+    except Exception as exc:
+        store.record_skill(agent_id,'fill_form',False,type(exc).__name__)
+        raise HTTPException(400,'Local form QA failed: '+type(exc).__name__) from exc
