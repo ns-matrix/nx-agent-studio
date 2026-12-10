@@ -21,11 +21,18 @@ def test_browser_dashboard():
         browser=pw.chromium.launch()
         try:
             page=browser.new_page()
+            errors=[]
+            page.on('pageerror', lambda exc: errors.append(str(exc)))
             page.route('http://studio.test/**', lambda route: route.fulfill(
                 status=200,content_type='text/html',body=Path('static/index.html').read_text(encoding='utf-8')) if route.request.url=='http://studio.test/' else route.fulfill(status=200,json=[] if route.request.url.endswith(('agents','runs')) else {'workers':5,'model':'mock','endpoint':'mock'}))
             page.goto('http://studio.test/')
             page.get_by_role('button',name='Task assignments').click()
-            assert page.locator('#formUrl').is_visible()
+            from playwright.sync_api import expect
+            expect(page.locator('#formUrl')).to_be_visible()
+            for tab, section in [('Agent registry','agents'),('Execution history','history'),('Overview','overview'),('Task assignments','tasks')]:
+                page.get_by_role('button',name=tab).click()
+                expect(page.locator('#'+section)).to_be_visible()
+            assert not errors, errors
             assert page.locator('#reviewForm').is_disabled()
         finally:
             browser.close()
