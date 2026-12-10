@@ -55,6 +55,9 @@ class Store:
                 CREATE INDEX IF NOT EXISTS jobs_run_idx ON jobs(run_id);
                 CREATE INDEX IF NOT EXISTS events_job_idx ON events(job_id);
             ''')
+            columns = {row['name'] for row in db.execute("PRAGMA table_info(agents)")}
+            if 'is_active' not in columns:
+                db.execute("ALTER TABLE agents ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
 
     def connection(self):
         db = sqlite3.connect(self.path, timeout=15)
@@ -65,7 +68,7 @@ class Store:
 
     def agents(self):
         with self.connection() as db:
-            return [dict(r) for r in db.execute('SELECT * FROM agents ORDER BY created_at,id')]
+            return [dict(r) for r in db.execute('SELECT * FROM agents WHERE is_active=1 ORDER BY created_at,id')]
 
     def add_agent(self, values):
         item = {'id': str(uuid.uuid4()), 'name': values['name'].strip(), 'role': values['role'].strip(),
@@ -161,20 +164,9 @@ class Store:
                 (agent_id,skill,int(success),int(not success),result[:1000],timestamp()))
 
     def seed_demo(self):
-        if self.agents():
-            return
-        groups = [
-            ('Student',25,18,25,'Learning, technology, finance'),
-            ('Office professional',10,24,44,'Career, productivity, professional development'),
-            ('Homemaker',10,26,54,'Household planning, learning, community'),
-            ('Older adult',10,60,78,'Community, reading, lifelong learning')]
-        for role, count, low, high, hobbies in groups:
-            for number in range(1, count+1):
-                self.add_agent({'name':f'{role} Agent {number:02}', 'role':role,
-                    'age':low+(number-1)%(high-low+1), 'occupation':role,
-                    'hobbies':hobbies,
-                    'description':'Fictional persona for local AI task orchestration and QA.',
-                    'knowledge':'Use only the task instructions and provided evidence. Do not claim firsthand experiences.'})
+        """Legacy compatibility: initialize just one agent, never 55 personas."""
+        from .single_agent import bootstrap_one
+        return bootstrap_one(self)
 
 
 class LLMClient:
@@ -223,7 +215,7 @@ class Orchestrator:
             raise ValueError('Task title and instructions are required')
         if len(instructions) > 20000:
             raise ValueError('Instructions exceed 20,000 characters')
-        if any(not self.store.get_agent(agent_id) for agent_id in ids):
+        if any(agent_id not in {a['id'] for a in self.store.agents()} for agent_id in ids):
             raise ValueError('Invalid agent ID')
         run_id = self.store.create_run(title.strip(), instructions.strip(), ids)
         self._controller.submit(self._process_run, run_id)
