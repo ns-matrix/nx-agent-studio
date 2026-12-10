@@ -93,3 +93,27 @@ def create_run(payload: TaskInput):
     except ValueError as exc:
         raise HTTPException(400,str(exc)) from exc
     return {'id':run_id}
+
+
+from .form_inspector import inspect_form
+from urllib import request
+
+class FormInspection(BaseModel):
+    url: str = Field(max_length=2048)
+
+@app.post('/api/forms/inspect')
+def form_inspection(payload: FormInspection):
+    try:
+        return inspect_form(payload.url)
+    except Exception as exc:
+        raise HTTPException(400, str(exc)[:500]) from exc
+
+@app.get('/api/llm/check')
+def llm_check():
+    client = orchestrator.client
+    try:
+        req = request.Request(client.base_url+'/models', headers={'Authorization':'Bearer '+client.api_key})
+        with request.urlopen(req, timeout=8) as response:
+            return {'connected':response.status==200,'model':client.model}
+    except Exception:
+        return {'connected':False,'model':client.model}
