@@ -1,6 +1,6 @@
 # NX Agent Studio
 
-A **local-first multi-agent orchestration dashboard** for Windows and Python. Create AI agent passports with names, roles, ages, interests, personal knowledge, and working style. Select any number of agents, give them one shared task, and examine their individually generated outputs, execution timestamps, errors and event logs.
+A **local-first agent orchestration dashboard** for Windows and Python. The workspace starts with **one NX Primary Agent**; additional agents can be created individually from the Agent Registry when needed. Review tasks, skill permissions, historical outputs, errors and execution event logs.
 
 > **Research integrity:** Demo identities are fictional AI personas, not respondents. The system does not create or submit fabricated responses to live questionnaires. All generated outputs must be labelled synthetic when used in QA or research demonstrations.
 
@@ -8,7 +8,7 @@ A **local-first multi-agent orchestration dashboard** for Windows and Python. Cr
 
 - Responsive single-page UI with **Overview**, **Agent registry**, **Task assignments** and **Execution history**.
 - Agent create/edit, individual passport, knowledge-base text, agent task history.
-- Idempotent seeding of **55 synthetic agents**: 25 students, 10 office professionals, 10 homemakers, 10 older adults.
+- **One-agent default:** a one-time startup migration archives legacy demo agents and makes exactly one agent active. No agent records or historical jobs are deleted. Agents created later survive restarts.
 - Parallel task execution using a bounded worker pool (default: five concurrent jobs).
 - OpenAI-compatible `/chat/completions` endpoint and configurable model.
 - SQLite-based durable records for agents, runs, jobs and event logs. Job statuses: queued, running, completed, failed.
@@ -26,9 +26,18 @@ set "AGENT_WORKERS=5"
 python app.py
 ```
 
-If your gateway needs authentication, configure `LLM_API_KEY` **locally**; do not put it in GitHub. Open **http://127.0.0.1:8769**. Click **Generate 55 demo personas**, then use **Task assignments** and **Execution history**. Alternatively, launch `start.bat` in the project folder.
+If your gateway needs authentication, configure `LLM_API_KEY` **locally**; do not put it in GitHub. Open **http://127.0.0.1:8769**. One primary agent is already available. Use **Task assignments** to run it, or **Agent Registry → Create Agent** to add more agents when needed. Alternatively, launch `start.bat` in the project folder.
 
 On first use `data/studio.sqlite3` is created automatically. Do not commit the database or `.env` (both are excluded by `.gitignore`).
+
+
+## Single-agent migration (important)
+
+On the first application start after updating, `studio.single_agent.bootstrap_one` archives existing demo profiles by setting `agents.is_active=0`, while creating **NX Primary Agent** (or retaining an existing single active agent). Archived profiles are hidden from new task assignments; their IDs remain in SQLite so previous tasks, logs, and memory are still readable. **No historical data is deleted.**
+
+The migration records completion in the `studio_settings` table. Subsequent server restarts **do not re-archive agents you create later**. Before upgrading, make a copy of `data/studio.sqlite3` as a backup. The old 55-agent demo seed button and endpoint are disabled.
+
+This product is independent of the linked [Agents Arena](https://github.com/agents-arena/agents-arena) example. We use its server-authoritative workflow as an architectural reference; the games, Go server, and match system are not imported.
 
 ## API
 
@@ -37,7 +46,7 @@ On first use `data/studio.sqlite3` is created automatically. Do not commit the d
 | GET | `/api/status` | Agent, run and worker status |
 | GET, POST | `/api/agents` | List/create agents |
 | GET, PUT | `/api/agents/{id}` | Passport/history; edit passport |
-| POST | `/api/agents/seed-demo` | Seed example identities (only if empty) |
+| POST | `/api/agents/seed-demo` | Retired (HTTP 410). Create agents individually. |
 | POST | `/api/runs` | Submit task to selected agent IDs |
 | GET | `/api/runs` | Recent run summaries |
 | GET | `/api/runs/{id}` | Individual jobs, outputs and event logs |
