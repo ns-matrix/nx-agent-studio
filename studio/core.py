@@ -70,6 +70,10 @@ class Store:
         with self.connection() as db:
             return [dict(r) for r in db.execute('SELECT * FROM agents WHERE is_active=1 ORDER BY created_at,id')]
 
+    def archived_agent_count(self):
+        with self.connection() as db:
+            return db.execute('SELECT COUNT(*) FROM agents WHERE is_active=0').fetchone()[0]
+
     def add_agent(self, values):
         item = {'id': str(uuid.uuid4()), 'name': values['name'].strip(), 'role': values['role'].strip(),
                 'age': values.get('age'), 'occupation': values.get('occupation', '').strip(),
