@@ -64,7 +64,7 @@ def agent_detail(agent_id: str):
     agent = store.get_agent(agent_id)
     if not agent:
         raise HTTPException(404,'Agent not found')
-    return {'agent':agent,'history':store.agent_history(agent_id)}
+    return {'agent':agent,'history':store.agent_history(agent_id),'skills':store.skill_memory(agent_id)}
 
 
 @app.post('/api/agents/seed-demo')
@@ -159,3 +159,13 @@ def provider_save(payload: ProviderInput):
         raise HTTPException(409,'Wait for active tasks to finish before changing provider')
     orchestrator.client=provider_client(payload)
     return provider_settings()
+
+
+@app.get('/api/analytics')
+def analytics():
+    with store.connection() as db:
+        counts={r['status']:r['n'] for r in db.execute('SELECT status,COUNT(*) AS n FROM jobs GROUP BY status')}
+        errors=[dict(r) for r in db.execute("""SELECT a.name,j.error,j.completed_at,r.title
+            FROM jobs j JOIN agents a ON a.id=j.agent_id JOIN runs r ON r.id=j.run_id
+            WHERE j.status='failed' ORDER BY j.completed_at DESC LIMIT 20""")]
+    return {'counts':counts,'errors':errors}
