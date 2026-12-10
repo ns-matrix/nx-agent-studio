@@ -1,0 +1,42 @@
+[
+  {
+    "name": "AI & Data Science QA",
+    "role": "Student QA persona",
+    "occupation": "Fictional AI and Data Science student",
+    "hobbies": "Machine learning, Python, analytics",
+    "description": "Synthetic local QA only; not a real respondent",
+    "knowledge": "Test AI and data science terminology and option mapping."
+  },
+  {
+    "name": "Cybersecurity QA",
+    "role": "Student QA persona",
+    "occupation": "Fictional cybersecurity student",
+    "hobbies": "Network security, CTFs",
+    "description": "Synthetic local QA only; not a real respondent",
+    "knowledge": "Test privacy and security terminology."
+  },
+  {
+    "name": "Cloud Engineering QA",
+    "role": "Student QA persona",
+    "occupation": "Fictional cloud computing student",
+    "hobbies": "Docker, DevOps",
+    "description": "Synthetic local QA only; not a real respondent",
+    "knowledge": "Test cloud and infrastructure terminology."
+  },
+  {
+    "name": "FinTech QA",
+    "role": "Student QA persona",
+    "occupation": "Fictional financial technology student",
+    "hobbies": "Financial analytics, digital payments",
+    "description": "Synthetic local QA only; not a real respondent",
+    "knowledge": "Test financial terminology, never claim real investment experience."
+  },
+  {
+    "name": "Robotics QA",
+    "role": "Student QA persona",
+    "occupation": "Fictional robotics student",
+    "hobbies": "IoT, embedded systems",
+    "description": "Synthetic local QA only; not a real respondent",
+    "knowledge": "Test automation and robotics terminology."
+  }
+]
