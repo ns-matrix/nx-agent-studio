@@ -285,3 +285,26 @@ def form_map(agent_id: str, payload: AnswerMapping):
         return {'schema':schema,'answers':result,'missing_required':[f['id'] for f in fields if f.get('required') and f['id'] not in result],'scope':'Review draft only; no submission'}
     except Exception as exc:
         raise HTTPException(400,'Answer mapping failed: '+type(exc).__name__) from exc
+
+
+from .agent_evaluation import evaluate_agent
+
+class BenchmarkInput(BaseModel):
+    agent_ids: list[str] = Field(min_length=1,max_length=5)
+
+@app.post('/api/benchmarks')
+def benchmark(payload: BenchmarkInput):
+    ids = list(dict.fromkeys(payload.agent_ids))
+    active = {a['id']:a for a in store.agents()}
+    for agent_id in ids:
+        check_skills(agent_id, {'local_browser_qa','open_url','type_text','select_option','fill_form','click','verify_action'})
+    client = orchestrator.client
+    results = []
+    for agent_id in ids:
+        agent = active[agent_id]
+        try:
+            result = evaluate_agent(client, {k:agent.get(k) for k in ('name','role','occupation','description','knowledge')})
+            results.append({'agent_id':agent_id,'name':agent['name'],**result})
+        except Exception as exc:
+            results.append({'agent_id':agent_id,'name':agent['name'],'verified':False,'error':type(exc).__name__})
+    return {'scope':'isolated_agent_benchmark','results':results,'passed':sum(r['verified'] for r in results),'total':len(results)}
