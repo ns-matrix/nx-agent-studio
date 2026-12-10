@@ -169,3 +169,17 @@ def analytics():
             FROM jobs j JOIN agents a ON a.id=j.agent_id JOIN runs r ON r.id=j.run_id
             WHERE j.status='failed' ORDER BY j.completed_at DESC LIMIT 20""")]
     return {'counts':counts,'errors':errors}
+
+
+from .browser_skills import exercise_skills
+
+@app.post('/api/agents/{agent_id}/browser-qa')
+def browser_qa(agent_id: str):
+    if not store.get_agent(agent_id):
+        raise HTTPException(404,'Agent not found')
+    def record(event):
+        store.record_skill(agent_id,event['skill'],event['status']=='completed',str(event))
+    try:
+        return {'events':exercise_skills(agent_id,record)}
+    except Exception as exc:
+        raise HTTPException(400,str(exc)[:500]) from exc
