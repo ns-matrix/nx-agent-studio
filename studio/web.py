@@ -6,9 +6,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from .core import Store, Orchestrator
+from .single_agent import bootstrap_one
 
 ROOT = Path(__file__).resolve().parent.parent
 store = Store()
+bootstrap_one(store)
 orchestrator = Orchestrator(store, max_workers=int(os.getenv('AGENT_WORKERS', '5')))
 app = FastAPI(title='NX Agent Studio', version='0.1.0')
 
@@ -38,7 +40,7 @@ def index():
 def status():
     return {'agents':len(store.agents()), 'runs':len(store.runs()),
             'workers':orchestrator.max_workers, 'model':orchestrator.client.model,
-            'endpoint':orchestrator.client.base_url}
+            'endpoint':orchestrator.client.base_url, 'archived_agents':store.archived_agent_count() if hasattr(store,'archived_agent_count') else None}
 
 
 @app.get('/api/agents')
@@ -53,8 +55,8 @@ def add_agent(payload: AgentInput):
 
 @app.put('/api/agents/{agent_id}')
 def update_agent(agent_id: str, payload: AgentInput):
-    if store.get_agent(agent_id) is None:
-        raise HTTPException(status_code=404,detail='Agent not found')
+    if agent_id not in {a['id'] for a in store.agents()}:
+        raise HTTPException(status_code=404,detail='Active agent not found')
     store.update_agent(agent_id, payload.model_dump())
     return store.get_agent(agent_id)
 
@@ -69,8 +71,7 @@ def agent_detail(agent_id: str):
 
 @app.post('/api/agents/seed-demo')
 def seed_demo():
-    store.seed_demo()
-    return {'agents':len(store.agents())}
+    raise HTTPException(410,'Bulk demo seeding has been retired. Use Create agent to add agents individually.')
 
 
 @app.get('/api/runs')
@@ -195,7 +196,7 @@ class SkillInput(BaseModel):
     skills: list[str] = Field(max_length=30)
 
 def check_skills(agent_id, skills):
-    if not store.get_agent(agent_id):
+    if agent_id not in {a['id'] for a in store.agents()}:
         raise HTTPException(404,'Agent not found')
     try:
         require_permissions(store,agent_id,skills)
