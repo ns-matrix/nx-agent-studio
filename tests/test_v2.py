@@ -1,6 +1,11 @@
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
+
 from studio.web import app
 from studio.form_inspector import allowed
+
 
 def test_form_url_validation():
     assert allowed('https://forms.gle/example')
@@ -14,6 +19,7 @@ def test_dashboard_and_inspection(monkeypatch):
         assert 'graph' in client.get('/').text
         assert client.post('/api/forms/inspect',json={'url':'https://forms.gle/example'}).json()['title']=='QA fixture'
 
+@pytest.mark.browser
 def test_browser_dashboard():
     from playwright.sync_api import sync_playwright
     from pathlib import Path
@@ -29,7 +35,9 @@ def test_browser_dashboard():
             page.locator('nav button[data-page=forms]').click()
             from playwright.sync_api import expect
             expect(page.locator('#v5Url')).to_be_visible()
-            for tab, section in [('agents','agents'),('analytics','extra'),('settings','settings'),('overview','overview'),('forms','extra')]:
+            # Each nav tab renders its own dedicated section (V6 rewrite:
+            # analytics/forms no longer share the legacy #extra container).
+            for tab, section in [('agents','agents'),('analytics','analytics'),('settings','settings'),('overview','overview'),('forms','forms')]:
                 page.locator('nav button[data-page='+tab+']').click()
                 expect(page.locator('#'+section)).to_be_visible()
             assert not errors, errors

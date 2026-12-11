@@ -1,0 +1,10 @@
+{
+  "server": "stitch",
+  "name": "NX Agent Studio Redesign",
+  "uri": "https://stitch.googleapis.com/mcp",
+  "authMethod": "OAuth2",
+  "apiKey": "YOUR_GOOGLE_API_KEY_HERE",
+  "oauth2ClientId": "YOUR_OAUTH_CLIENT_ID",
+  "oauth2ClientSecret": "YOUR_OAUTH_CLIENT_SECRET",
+  "redirectUri": "https://oauth2.googleapis.com/token"
+}

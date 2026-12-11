@@ -1,9 +1,51 @@
-name: Python smoke tests
+name: CI
+
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
 jobs:
-  test:
+  lint:
+    name: Stage 0 · static checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Byte-compile app, studio and tests
+        run: python -m compileall -q app.py studio tests
+      - name: Fail if a local .env was committed
+        run: |
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo ".env must never be committed" >&2; exit 1
+          fi
+
+  unit:
+    name: Stage 1 · unit & integration (no browser)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pytest
+      - name: Run unit + integration tests (mocked LLM, no Chromium)
+        run: python -m pytest -q -m "not browser and not e2e" --junitxml=reports/junit-unit.xml
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: reports/*.xml
+          if-no-files-found: ignore
+
+  browser:
+    name: Stage 2 · browser & E2E (mocked LLM, real Chromium)
+    needs: unit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,5 +54,33 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt pytest
       - run: python -m playwright install --with-deps chromium
-      - run: python -m pytest -q
-      - run: python -m compileall -q app.py studio
+      - name: Run browser + end-to-end tests
+        run: python -m pytest -q -m "browser or e2e" --junitxml=reports/junit-browser.xml
+      - name: Upload test results, reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: |
+            reports/*.xml
+            data/reports/*
+            data/screenshots/*
+          if-no-files-found: ignore
+
+  real-llm-smoke:
+    name: Stage 3 · real-LLM smoke (opt-in)
+    needs: browser
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Real LLM round-trip (skips honestly when no key is configured)
+        run: python tests/smoke_real_llm.py

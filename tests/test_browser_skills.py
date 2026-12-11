@@ -1,5 +1,8 @@
+import pytest
+
 from studio.browser_skills import exercise_skills
 
+@pytest.mark.browser
 def test_browser_skills():
     trace=exercise_skills('qa-agent')
     assert len(trace)==9

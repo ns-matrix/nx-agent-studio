@@ -3,6 +3,7 @@ from __future__ import annotations
 import concurrent.futures
 import datetime as dt
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -12,6 +13,7 @@ from pathlib import Path
 from urllib import error, request
 
 DEFAULT_DB = Path(os.environ.get('STUDIO_DB', 'data/studio.sqlite3'))
+log = logging.getLogger('NX.core')
 
 
 def timestamp():
@@ -58,6 +60,9 @@ class Store:
             columns = {row['name'] for row in db.execute("PRAGMA table_info(agents)")}
             if 'is_active' not in columns:
                 db.execute("ALTER TABLE agents ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
+        # Versioned, non-destructive migrations (backs up the file when changing schema).
+        from .migrations import migrate_store
+        migrate_store(self)
 
     def connection(self):
         db = sqlite3.connect(self.path, timeout=15)
@@ -75,23 +80,49 @@ class Store:
             return db.execute('SELECT COUNT(*) FROM agents WHERE is_active=0').fetchone()[0]
 
     def add_agent(self, values):
+        now = timestamp()
         item = {'id': str(uuid.uuid4()), 'name': values['name'].strip(), 'role': values['role'].strip(),
                 'age': values.get('age'), 'occupation': values.get('occupation', '').strip(),
                 'hobbies': values.get('hobbies', '').strip(), 'description': values.get('description', '').strip(),
-                'knowledge': values.get('knowledge', '').strip(), 'created_at': timestamp()}
+                'knowledge': values.get('knowledge', '').strip(),
+                'interests': (values.get('interests') or '').strip(),
+                'system_instructions': (values.get('system_instructions') or '').strip(),
+                'llm_provider': (values.get('llm_provider') or '').strip(),
+                'llm_model': (values.get('llm_model') or '').strip(),
+                'created_at': now, 'updated_at': now}
         with self.connection() as db:
-            db.execute('''INSERT INTO agents (id,name,role,age,occupation,hobbies,description,knowledge,created_at)
-                          VALUES (:id,:name,:role,:age,:occupation,:hobbies,:description,:knowledge,:created_at)''', item)
+            db.execute('''INSERT INTO agents (id,name,role,age,occupation,hobbies,description,knowledge,
+                                              interests,system_instructions,llm_provider,llm_model,
+                                              created_at,updated_at)
+                          VALUES (:id,:name,:role,:age,:occupation,:hobbies,:description,:knowledge,
+                                  :interests,:system_instructions,:llm_provider,:llm_model,
+                                  :created_at,:updated_at)''', item)
         return item
 
     def update_agent(self, agent_id, values):
-        fields = ['name', 'role', 'age', 'occupation', 'hobbies', 'description', 'knowledge']
+        allowed = ['name', 'role', 'age', 'occupation', 'hobbies', 'description',
+                   'knowledge', 'interests', 'system_instructions',
+                   'llm_provider', 'llm_model']
+        fields = [f for f in allowed if f in values]
+        if not fields:
+            return agent_id
         sets = ', '.join(f'{f}=?' for f in fields)
         with self.connection() as db:
-            cur = db.execute(f'UPDATE agents SET {sets} WHERE id=?', [values.get(f) for f in fields] + [agent_id])
+            cur = db.execute(f'UPDATE agents SET {sets}, updated_at=? WHERE id=?',
+                             [values.get(f) for f in fields] + [timestamp(), agent_id])
             if not cur.rowcount:
                 raise KeyError(agent_id)
         return agent_id
+
+    def set_agent_status(self, agent_id, status):
+        """Archive (hide from new assignments) or restore an agent. Never deletes rows."""
+        flag = 1 if status == 'active' else 0
+        with self.connection() as db:
+            cur = db.execute('UPDATE agents SET is_active=?, updated_at=? WHERE id=?',
+                             (flag, timestamp(), agent_id))
+            if not cur.rowcount:
+                raise KeyError(agent_id)
+        return flag
 
     def get_agent(self, agent_id):
         with self.connection() as db:
@@ -209,6 +240,20 @@ class Orchestrator:
         self._pool = concurrent.futures.ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix='agent')
         self._controller = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix='run')
         self._lock = threading.Lock()
+
+    def set_workers(self, n: int) -> int:
+        """Resize the agent worker pool. Callers must ensure no run is active."""
+        n = min(max(int(n), 1), 55)
+        with self._lock:
+            if n == self.max_workers:
+                return self.max_workers
+            old = self._pool
+            self.max_workers = n
+            self._pool = concurrent.futures.ThreadPoolExecutor(
+                max_workers=n, thread_name_prefix='agent')
+            old.shutdown(wait=False, cancel_futures=True)
+        log.info('ORCHESTRATOR | workers resized | %d', n)
+        return n
 
     def submit(self, title, instructions, agent_ids):
         # De-duplicate and recheck all IDs before creating any jobs.
