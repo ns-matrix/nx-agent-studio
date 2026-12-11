@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/nx-agents-logo.svg" alt="NX Agents — six-node multi-agent network logo" width="190" />
+<img src="assets/nx-agents-logo.webp" alt="NX Agents — connected specialist robots and central AI agent" width="190" />
 
 # ✦ NX Agent Studio
 
@@ -211,6 +211,6 @@ CI workflow configuration is in [`.github/workflows/ci.yml`](.github/workflows/c
 
 Maintained in [ns-matrix/nx-agent-studio](https://github.com/ns-matrix/nx-agent-studio)
 
-<img src="assets/nx-agents-logo.svg" alt="NX Agents symbol" width="80" />
+<img src="assets/nx-agents-logo.webp" alt="NX Agents symbol" width="80" />
 
 </div>
