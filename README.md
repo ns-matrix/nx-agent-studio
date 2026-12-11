@@ -2,7 +2,7 @@
 
 <img src="assets/nx-agents-logo.webp" alt="NX Agents — connected specialist robots and central AI agent" width="190" />
 
-# ✦ NX Agent Studio
+# NX Agent Studio
 
 **Local-first multi-agent orchestration and synthetic QA workspace**
 
